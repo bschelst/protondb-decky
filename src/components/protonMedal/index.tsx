@@ -130,7 +130,7 @@ export default function ProtonMedal({
   // Combined effect for mutation observer and height measurement
   useEffect(() => {
     // Only observe mutations for library context
-    if (context !== 'library' || !appId) {
+    if (context !== 'library' || !appId || !settings.enableLibraryBadge) {
       return
     }
     // The previous game could have been left in fullscreen
@@ -194,7 +194,7 @@ export default function ProtonMedal({
       if (mutationObserver) mutationObserver.disconnect()
       if (resizeObserver) resizeObserver.disconnect()
     }
-  }, [context, appId])
+  }, [context, appId, settings.enableLibraryBadge])
 
   // Don't render for non-Steam games (no valid appId means it's not a Steam game)
   if (!appId) {

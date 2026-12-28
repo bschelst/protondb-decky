@@ -12,6 +12,8 @@ function cleanString(str: string) {
 
 // Real Steam ids stay below this, non-Steam shortcuts have the high bit set
 const NON_STEAM_ID_START = 0x80000000
+const OVERVIEW_RETRY_MS = 500
+const OVERVIEW_MAX_RETRIES = 20
 
 const useAppId = () => {
   const [appId, setAppId] = useState<string>()
@@ -19,6 +21,7 @@ const useAppId = () => {
 
   useEffect(() => {
     let ignore = false
+    let retryTimeout: ReturnType<typeof setTimeout> | null = null
     async function getNonSteamAppId(gameName: string | undefined) {
       // Clear first, otherwise the id of the previous game stays during the lookup
       setAppId(undefined)
@@ -52,19 +55,41 @@ const useAppId = () => {
     // Only plain positive numbers, the url value ends up in our requests
     const isSteamId =
       /^[1-9]\d*$/.test(pathId) && Number(pathId) < NON_STEAM_ID_START
-    const appDetails = appStore.GetAppOverviewByGameID(parseInt(pathId))
-    const isSteamGame = Boolean(
-      appTypes[appDetails?.app_type as keyof typeof appTypes]
-    )
-    // Steam has not always loaded the overview yet, the id from the url is enough then.
-    // When it is loaded we trust the type, so soundtracks and such get no badge
-    if (isSteamGame || (!appDetails && isSteamId)) {
-      setAppId(pathId)
-    } else {
-      getNonSteamAppId(appDetails?.display_name)
+
+    function resolveAppId(triesLeft: number) {
+      const appDetails = appStore.GetAppOverviewByGameID(parseInt(pathId))
+      if (!appDetails?.app_type) {
+        // Steam has not always loaded the overview yet. The id from the url is
+        // enough to start with, but we keep looking so the type gets checked too
+        setAppId(isSteamId ? pathId : undefined)
+        if (triesLeft > 0) {
+          retryTimeout = setTimeout(
+            () => resolveAppId(triesLeft - 1),
+            OVERVIEW_RETRY_MS
+          )
+        }
+        return
+      }
+
+      if (appTypes[appDetails.app_type as keyof typeof appTypes]) {
+        setAppId(pathId)
+      } else if (isSteamId) {
+        // Soundtracks and such, they have no rating
+        setAppId(undefined)
+      } else {
+        getNonSteamAppId(appDetails.display_name)
+      }
     }
+
+    if (pathId) {
+      resolveAppId(OVERVIEW_MAX_RETRIES)
+    } else {
+      setAppId(undefined)
+    }
+
     return () => {
       ignore = true
+      if (retryTimeout) clearTimeout(retryTimeout)
     }
   }, [pathId])
   return appId
