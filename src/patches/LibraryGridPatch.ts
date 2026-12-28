@@ -119,21 +119,35 @@ function getBigPictureDocument(): Document | null {
   }
 }
 
-// Cover image wraper of a library tile. We look it up by name in Decky's
-// class map, Steam renames the hashed classes on every client update.
-// when its not found we get null and the grid shows no icons
-let cachedCoverSelector: string | null = null
+// Cover image wraper of a library tile, and the tile around it. We look them up
+// by name in Decky's class map, Steam renames the hashed classes on every client
+// update. when its not found we get null and the grid shows no icons
+interface TileSelectors {
+  cover: string
+  tile: string | null
+}
 
-function coverSelector(): string | null {
-  if (cachedCoverSelector) return cachedCoverSelector
-  const cls = findClassModule(
+let cachedTileSelectors: TileSelectors | null = null
+
+function toSelector(cls: unknown): string | null {
+  const name = typeof cls === 'string' ? cls.split(' ')[0] : ''
+  return name ? `.${CSS.escape(name)}` : null
+}
+
+function tileSelectors(): TileSelectors | null {
+  if (cachedTileSelectors) return cachedTileSelectors
+  const classes = findClassModule(
     (m) =>
       typeof m?.PortraitImage === 'string' && typeof m?.Capsule === 'string'
-  )?.PortraitImage
-  const name = typeof cls === 'string' ? cls.split(' ')[0] : ''
-  if (!name) return null
-  cachedCoverSelector = `.${CSS.escape(name)}`
-  return cachedCoverSelector
+  )
+  const cover = toSelector(classes?.PortraitImage)
+  if (!cover) return null
+  cachedTileSelectors = { cover, tile: toSelector(classes?.LibraryItemBox) }
+  return cachedTileSelectors
+}
+
+function coverSelector(): string | null {
+  return tileSelectors()?.cover ?? null
 }
 
 // The grid answers from these before it touches storage, so emptying the stored
@@ -167,19 +181,20 @@ function syncFocusOnlyStyle(bpDoc: Document | null = getBigPictureDocument()) {
     return
   }
   if (existing) return
-  const cover = coverSelector()
-  if (!cover) return
+  const selectors = tileSelectors()
+  if (!selectors) return
+  const { cover, tile } = selectors
 
   // Steam lays a overlay next to the cover, so the mouse never hits the cover
   // itself. Thats why hover is checked on the tile around it
+  const hoveredCover = tile ? `${tile}:hover ${cover}` : `:hover > ${cover}`
   const style = bpDoc.createElement('style')
   style.id = FOCUS_ONLY_STYLE_ID
   style.textContent = `
 ${cover} .${DOT_CLASS} { opacity: 0; }
 .gpfocus ${cover} .${DOT_CLASS},
 ${cover}.gpfocuswithin .${DOT_CLASS},
-${cover}:focus-within .${DOT_CLASS},
-:hover > ${cover} .${DOT_CLASS} { opacity: 1; }
+${hoveredCover} .${DOT_CLASS} { opacity: 1; }
 `
   bpDoc.head.appendChild(style)
 }
