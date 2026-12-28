@@ -78,7 +78,9 @@ async function resolveToSteamAppId(rawId: string): Promise<string | null> {
     }
 
     const res = await fetchWithTimeout(
-      fetchNoCors(`https://steamcommunity.com/actions/SearchApps/${gameName}`)
+      fetchNoCors(
+        `https://steamcommunity.com/actions/SearchApps/${encodeURIComponent(gameName)}`
+      )
     )
 
     if (res.status === 200) {
