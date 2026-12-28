@@ -168,6 +168,8 @@ function syncFocusOnlyStyle(bpDoc: Document | null = getBigPictureDocument()) {
   const cover = coverSelector()
   if (!cover) return
 
+  // Steam lays a overlay next to the cover, so the mouse never hits the cover
+  // itself. Thats why hover is checked on the tile around it
   const style = bpDoc.createElement('style')
   style.id = FOCUS_ONLY_STYLE_ID
   style.textContent = `
@@ -175,7 +177,7 @@ ${cover} .${DOT_CLASS} { opacity: 0; }
 .gpfocus ${cover} .${DOT_CLASS},
 ${cover}.gpfocuswithin .${DOT_CLASS},
 ${cover}:focus-within .${DOT_CLASS},
-${cover}:hover .${DOT_CLASS} { opacity: 1; }
+:hover > ${cover} .${DOT_CLASS} { opacity: 1; }
 `
   bpDoc.head.appendChild(style)
 }
