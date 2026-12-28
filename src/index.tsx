@@ -1,6 +1,5 @@
 import React from 'react'
-import { definePlugin, staticClasses } from '@decky/ui'
-import { routerHook } from '@decky/api'
+import { definePlugin, routerHook } from '@decky/api'
 import { FaReact } from 'react-icons/fa'
 
 import Settings from './components/settings'
@@ -46,7 +45,7 @@ export default definePlugin(() => {
   }
 
   return {
-    title: <div className={staticClasses.Title}>ProtonDB Badges Extended</div>,
+    name: 'ProtonDB Badges',
     icon: <FaReact />,
     content: <Settings />,
     onDismount() {

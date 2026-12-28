@@ -1,10 +1,10 @@
 import os
-import decky_plugin
+import decky
 from settings import SettingsManager
 
 class Plugin:
     async def _main(self):
-         self.settings = SettingsManager(name="config", settings_directory=decky_plugin.DECKY_PLUGIN_SETTINGS_DIR)
+         self.settings = SettingsManager(name="config", settings_directory=decky.DECKY_PLUGIN_SETTINGS_DIR)
 
     async def _unload(self):
         pass
@@ -21,8 +21,8 @@ class Plugin:
         Returns: {"plugin_version": str, "os_name": str, "os_version": str, "decky_version": str}
         """
         try:
-            # Get plugin version from decky_plugin module
-            plugin_version = getattr(decky_plugin, 'DECKY_PLUGIN_VERSION', 'unknown')
+            # Get plugin version from decky module
+            plugin_version = getattr(decky, 'DECKY_PLUGIN_VERSION', 'unknown')
 
             # Get OS info from /etc/os-release
             os_name = "Linux"
@@ -40,7 +40,7 @@ class Plugin:
                     pass
 
             # Get Decky version
-            decky_version = getattr(decky_plugin, 'DECKY_VERSION', 'unknown')
+            decky_version = getattr(decky, 'DECKY_VERSION', 'unknown')
 
             return {
                 "plugin_version": plugin_version,
@@ -49,7 +49,7 @@ class Plugin:
                 "decky_version": str(decky_version)
             }
         except Exception as e:
-            print(f"Error getting system info: {e}")
+            decky.logger.error(f"Error getting system info: {e}")
             return {
                 "plugin_version": "unknown",
                 "os_name": "unknown",
