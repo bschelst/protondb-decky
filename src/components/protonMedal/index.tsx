@@ -130,9 +130,11 @@ export default function ProtonMedal({
   // Combined effect for mutation observer and height measurement
   useEffect(() => {
     // Only observe mutations for library context
-    if (context !== 'library') {
+    if (context !== 'library' || !appId) {
       return
     }
+    // The previous game could have been left in fullscreen
+    setShow(true)
 
     let mutationObserver: MutationObserver | null = null
     let resizeObserver: ResizeObserver | null = null
@@ -185,14 +187,14 @@ export default function ProtonMedal({
     }
 
     // Start setup after a micro-task to ensure ref is attached
-    setTimeout(setupObservers, 0)
+    retryTimeout = setTimeout(setupObservers, 0)
 
     return () => {
       if (retryTimeout) clearTimeout(retryTimeout)
       if (mutationObserver) mutationObserver.disconnect()
       if (resizeObserver) resizeObserver.disconnect()
     }
-  }, [context])
+  }, [context, appId])
 
   // Don't render for non-Steam games (no valid appId means it's not a Steam game)
   if (!appId) {
@@ -228,6 +230,8 @@ export default function ProtonMedal({
         }
       : {
           position: 'absolute' as const,
+          // Above the hero artwork, that comes later in the DOM
+          zIndex: 1000,
           ...getPositionStyle(settings.position, heroHeight)
         }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import ProtonDBTier from '../../types/ProtonDBTier'
 import { GatewayAnalysis } from '../../types/gateway'
@@ -12,6 +12,7 @@ const useBadgeData = (appId: string | undefined) => {
   const [protonDBTier, setProtonDBTier] = useState<ProtonDBTier>()
   const [linuxSupport, setLinuxSupport] = useState<boolean>(false)
   const [analysis, setAnalysis] = useState<GatewayAnalysis | undefined>()
+  const currentAppId = useRef(appId)
 
   async function refresh() {
     if (!appId?.length) return
@@ -20,12 +21,15 @@ const useBadgeData = (appId: string | undefined) => {
       getLinuxInfo(appId),
       getGameAnalysis(appId)
     ])
-    if (tier?.length) {
-      setProtonDBTier(tier)
-    }
-    setLinuxSupport(linux)
     const validAnal = isValidAnalysis(anal) ? anal : undefined
-    setAnalysis(validAnal)
+    // The game can be switched while we were fetching, then only fill the cache
+    if (currentAppId.current === appId) {
+      if (tier?.length) {
+        setProtonDBTier(tier)
+      }
+      setLinuxSupport(linux)
+      setAnalysis(validAnal)
+    }
     if (tier?.length) {
       updateCache(appId, {
         tier: tier,
@@ -37,11 +41,17 @@ const useBadgeData = (appId: string | undefined) => {
   }
 
   useEffect(() => {
+    currentAppId.current = appId
+    // Dont show the rating of the previous game when this one has none
+    setProtonDBTier(undefined)
+    setLinuxSupport(false)
+    setAnalysis(undefined)
     if (!appId?.length) return
     let ignore = false
 
     async function loadData() {
       const cache = await getCache(appId as string)
+      if (ignore) return
 
       if (cache?.tier) {
         setProtonDBTier(cache.tier)
