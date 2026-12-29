@@ -15,6 +15,8 @@ const BATCH_SIZE = 3
 const BATCH_DELAY_MS = 3000
 const SCAN_INTERVAL_MS = 3000
 const GRID_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+// shorter for unknown, so a first report is still showing up soon
+const UNKNOWN_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const DOT_CLASS = 'protondb-grid-dot'
 const FOCUS_ONLY_STYLE_ID = 'protondb-grid-focus-only'
 const APP_ID_FROM_SRC = /\/(?:assets|customimages)\/(\d+)/
@@ -220,10 +222,11 @@ async function getStatusFromCache(
       const age = cached.lastUpdated
         ? Date.now() - new Date(cached.lastUpdated).getTime()
         : Infinity
-      return {
-        status: cached.analysis.working_status.status,
-        stale: age > GRID_CACHE_MAX_AGE_MS
-      }
+      const status = cached.analysis.working_status.status
+      const maxAge =
+        status === 'unknown' ? UNKNOWN_CACHE_MAX_AGE_MS : GRID_CACHE_MAX_AGE_MS
+      // written like this so a broken date is counting as stale too
+      return { status, stale: !(age <= maxAge) }
     }
   } catch {
     // localforage read failed
@@ -231,7 +234,8 @@ async function getStatusFromCache(
   return null
 }
 
-async function hasProtonDBReports(appId: string): Promise<boolean> {
+// null when the request failed, then we dont know it
+async function hasProtonDBReports(appId: string): Promise<boolean | null> {
   try {
     const res = await fetchWithTimeout(
       fetchNoCors(
@@ -242,15 +246,18 @@ async function hasProtonDBReports(appId: string): Promise<boolean> {
       const data = await res.json()
       return !!data?.tier
     }
+    if (res.status === 404) return false
   } catch {
     // silently fail
   }
-  return false
+  return null
 }
 
 async function fetchAndCacheStatus(appId: string): Promise<string> {
   // Check if the game has ProtonDB reports before calling gateway
   const hasReports = await hasProtonDBReports(appId)
+  // Dont save a failed request, else the game stays grey for a day
+  if (hasReports === null) return 'unknown'
   if (!hasReports) {
     await cacheUnknown(appId)
     return 'unknown'
@@ -280,21 +287,25 @@ async function fetchAndCacheStatus(appId: string): Promise<string> {
       })
       return status
     }
+    if (res.status === 404) await cacheUnknown(appId)
   } catch {
     // silently fail
   }
-  await cacheUnknown(appId)
   return 'unknown'
 }
 
 async function cacheUnknown(appId: string) {
   try {
     const existing = await getCache(appId)
-    if (!existing?.analysis) {
+    const oldStatus = existing?.analysis?.working_status?.status
+    // An older unknown is saved again, it needs the new date
+    if (!existing?.analysis || oldStatus === 'unknown') {
       await updateCache(appId, {
         tier: existing?.tier || ('pending' as any),
         linuxSupport: existing?.linuxSupport || false,
-        analysis: { working_status: { status: 'unknown' } } as any,
+        analysis:
+          existing?.analysis ||
+          ({ working_status: { status: 'unknown' } } as any),
         lastUpdated: new Date().toISOString()
       })
     }
@@ -585,7 +596,7 @@ async function prefetchLibrary() {
       const memStatus = statusCache.get(key)
       if (memStatus && memStatus !== 'unknown') continue
       const disk = await getStatusFromCache(key)
-      if (disk && !disk.stale && disk.status !== 'unknown') {
+      if (disk && !disk.stale) {
         statusCache.set(key, disk.status)
         continue
       }

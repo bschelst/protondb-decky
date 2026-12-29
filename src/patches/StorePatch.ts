@@ -59,6 +59,7 @@ let messageId = 1
 let storeVisit = 0
 // How many times we try to reach the debugger before giving up on a visit
 const STORE_CONNECT_RETRIES = 5
+const HISTORY_RETRY_MS = 3000
 
 interface Tab {
   id: string
@@ -1082,21 +1083,31 @@ function handleLocationChange(pathname: string) {
 
 // Initialize store patching
 export function initStorePatch(): () => void {
-  const History = getSteamHistory()
-  if (!History) {
-    console.warn(
-      '[ProtonDB Store] Steam history not found, store badge disabled'
-    )
-    return () => {}
+  let historyTimer: ReturnType<typeof setInterval> | null = null
+
+  function attachToHistory(): boolean {
+    const History = getSteamHistory()
+    if (!History) return false
+
+    // Check initial location
+    handleLocationChange(History.location?.pathname || '')
+
+    // Listen for route changes
+    historyUnlisten = History.listen((info: { pathname: string }) => {
+      handleLocationChange(info.pathname)
+    })
+    return true
   }
 
-  // Check initial location
-  handleLocationChange(History.location?.pathname || '')
-
-  // Listen for route changes
-  historyUnlisten = History.listen((info: { pathname: string }) => {
-    handleLocationChange(info.pathname)
-  })
+  // In desktop mode there is no Big Picture window yet, so keep looking for it
+  if (!attachToHistory()) {
+    console.warn('[ProtonDB Store] Steam history not found yet, will retry')
+    historyTimer = setInterval(() => {
+      if (!attachToHistory()) return
+      if (historyTimer) clearInterval(historyTimer)
+      historyTimer = null
+    }, HISTORY_RETRY_MS)
+  }
 
   // Redraw the badge when a store setting changes
   let previous = SettingsContext.value
@@ -1116,6 +1127,10 @@ export function initStorePatch(): () => void {
   // Return cleanup function
   return () => {
     settingsSub.unsubscribe()
+    if (historyTimer) {
+      clearInterval(historyTimer)
+      historyTimer = null
+    }
     if (historyUnlisten) {
       historyUnlisten()
       historyUnlisten = null
