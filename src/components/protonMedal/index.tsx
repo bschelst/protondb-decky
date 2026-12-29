@@ -12,7 +12,7 @@ import React, {
   ReactNode,
   useState,
   useRef,
-  useEffect
+  useLayoutEffect
 } from 'react'
 import { FaReact, FaPaperPlane, FaChartBar } from 'react-icons/fa'
 import { IoLogoTux } from 'react-icons/io'
@@ -46,6 +46,8 @@ const TOP_POSITIONS = {
 }
 
 const BOTTOM_OFFSET = 40 // pixels from bottom of hero image
+// after this we show the badge anyway, on the fallback position
+const HERO_WAIT_MS = 1000
 
 function getPositionStyle(
   position: string,
@@ -78,7 +80,8 @@ function findTopCapsuleParent(ref: HTMLDivElement | null): Element | null {
 
   let headerContainer: Element | undefined
   for (const child of children) {
-    if (child.className.includes(appDetailsClasses.Header)) {
+    // className is not a string on a svg
+    if (child.getAttribute('class')?.includes(appDetailsClasses.Header)) {
       headerContainer = child
       break
     }
@@ -90,7 +93,9 @@ function findTopCapsuleParent(ref: HTMLDivElement | null): Element | null {
 
   let topCapsule: Element | null = null
   for (const child of headerContainer.children) {
-    if (child.className.includes(appDetailsHeaderClasses.TopCapsule)) {
+    if (
+      child.getAttribute('class')?.includes(appDetailsHeaderClasses.TopCapsule)
+    ) {
       topCapsule = child
       break
     }
@@ -125,16 +130,20 @@ export default function ProtonMedal({
   // or just newly opening the page), therefore it's visible by default.
   const [show, setShow] = useState<boolean>(true)
   const [heroHeight, setHeroHeight] = useState<number | null>(null)
+  const [heroWaitOver, setHeroWaitOver] = useState<boolean>(false)
   const ref = useRef<HTMLDivElement | null>(null)
 
   // Combined effect for mutation observer and height measurement
-  useEffect(() => {
+  // Layout effect, so with the header already there we measure before the first paint
+  useLayoutEffect(() => {
     // Only observe mutations for library context
     if (context !== 'library' || !appId || !settings.enableLibraryBadge) {
       return
     }
     // The previous game could have been left in fullscreen
     setShow(true)
+    setHeroHeight(null)
+    setHeroWaitOver(false)
 
     let mutationObserver: MutationObserver | null = null
     let resizeObserver: ResizeObserver | null = null
@@ -176,8 +185,9 @@ export default function ProtonMedal({
 
       // Set up height measurement
       const updateHeight = () => {
-        const height = topCapsule.getBoundingClientRect().height
-        setHeroHeight(height)
+        // offsetHeight is not changing when Steam scales the page in an animation
+        const height = (topCapsule as HTMLElement).offsetHeight
+        if (height > 0) setHeroHeight(height)
       }
       updateHeight()
 
@@ -186,10 +196,14 @@ export default function ProtonMedal({
       resizeObserver.observe(topCapsule)
     }
 
-    // Start setup after a micro-task to ensure ref is attached
-    retryTimeout = setTimeout(setupObservers, 0)
+    setupObservers()
+    const heroWaitTimeout = setTimeout(
+      () => setHeroWaitOver(true),
+      HERO_WAIT_MS
+    )
 
     return () => {
+      clearTimeout(heroWaitTimeout)
       if (retryTimeout) clearTimeout(retryTimeout)
       if (mutationObserver) mutationObserver.disconnect()
       if (resizeObserver) resizeObserver.disconnect()
@@ -235,6 +249,13 @@ export default function ProtonMedal({
           ...getPositionStyle(settings.position, heroHeight)
         }
 
+  // Bottom positions need the hero height, else the badge is jumping
+  const waitForHero =
+    context === 'library' &&
+    !(settings.position in TOP_POSITIONS) &&
+    heroHeight === null &&
+    !heroWaitOver
+
   const roundedClass = settings.roundedCorners ? 'protondb-decky-rounded' : ''
 
   const containerClassName =
@@ -259,7 +280,7 @@ export default function ProtonMedal({
 
   return (
     <div ref={ref} className={containerClassName} style={containerStyle}>
-      {show && !loading && (
+      {show && !loading && !waitForHero && (
         <>
           {style}
           <Focusable
