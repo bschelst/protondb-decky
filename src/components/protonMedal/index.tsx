@@ -45,7 +45,8 @@ const TOP_POSITIONS = {
   tm: { top: '60px', left: '50%', transform: 'translateX(-50%)' }
 }
 
-const BOTTOM_OFFSET = 40 // pixels from bottom of hero image
+// top of the badge to the bottom of the hero image: 40px regular badge + 10px free space
+const BOTTOM_OFFSET = 50
 // after this we show the badge anyway, on the fallback position
 const HERO_WAIT_MS = 1000
 
@@ -73,6 +74,11 @@ function getPositionStyle(
 }
 
 function findTopCapsuleParent(ref: HTMLDivElement | null): Element | null {
+  // A Steam update can remove these, an error here is breaking the game page
+  if (!appDetailsClasses?.Header || !appDetailsHeaderClasses?.TopCapsule) {
+    return null
+  }
+
   const children = ref?.parentElement?.children
   if (!children) {
     return null
