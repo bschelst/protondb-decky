@@ -276,11 +276,12 @@ export default function ProtonMedal({
     declining: '#f87171'
   }
   const trendDirection = analysis?.trend?.direction
+  // Shadow and not a border: it follows the corners of the badge, and the
+  // badge stays the same height as the other buttons
   const trendBorderStyle: CSSProperties =
     trendDirection && trendBorderColors[trendDirection]
       ? {
-          border: `2px solid ${trendBorderColors[trendDirection]}`,
-          boxShadow: `0 0 6px ${trendBorderColors[trendDirection]}55`
+          boxShadow: `inset 0 0 0 2px ${trendBorderColors[trendDirection]}, 0 0 8px ${trendBorderColors[trendDirection]}55`
         }
       : {}
 
@@ -293,13 +294,9 @@ export default function ProtonMedal({
             style={{ display: 'flex', gap: '8px' }}
             flow-children="row"
           >
-            <div
-              style={{
-                borderRadius: settings.roundedCorners ? '8px' : '0',
-                ...trendBorderStyle
-              }}
-            >
+            <div>
               <DeckButton
+                style={trendBorderStyle}
                 className={`protondb-decky-indicator ${tierClass} ${nativeClass} ${sizeClass} ${labelTypeOnHoverClass}`}
                 type="button"
                 onClick={async () => {
