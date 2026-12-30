@@ -7,33 +7,12 @@ export interface InstalledTool {
 
 export let lastDebugInfo = ''
 
+// Decky gives the variables inside the Steam modules. Not in the typings of
+// our @decky/ui version yet, so it goes via DFL
 function getTransportStore(): any {
-  let require: any
-  ;(window as any).webpackChunksteamui?.push([
-    [Symbol('protondb-compat-transport')],
-    {},
-    (loader: any) => {
-      require = loader
-    }
-  ])
-  if (!require?.m) return null
-  const id = Object.keys(require.m).find((key: string) =>
-    require.m[key]
-      .toString()
-      .includes('Multiple attempts to set a default WebUI transport')
-  )
-  if (!id) return null
-  for (const value of Object.values(require(id))) {
-    if (typeof value !== 'function') continue
-    let candidate
-    try {
-      candidate = (value as any)()
-    } catch {
-      continue
-    }
-    if (typeof candidate?.GetDefaultTransport === 'function') return candidate
-  }
-  return null
+  return (window as any).DFL?.findScopeDetailsByVar?.(
+    (value: any) => typeof value?.GetDefaultTransport === 'function'
+  )?.[1]
 }
 
 async function getToolsViaTransport(appId?: number): Promise<InstalledTool[]> {
@@ -146,7 +125,8 @@ export async function getInstalledCompatTools(
     } else if (sc.Apps?.GetAvailableCompatTools && appId) {
       tools = sc.Apps.GetAvailableCompatTools(appId)
     } else {
-      return getToolsViaTransport(appId)
+      // With await, else the catch below is missing the errors
+      return await getToolsViaTransport(appId)
     }
 
     if (
