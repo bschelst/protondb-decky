@@ -1,3 +1,5 @@
+**English** | [台灣繁體中文](README.zh-TW.md)
+
 # ProtonDB Badges 🎮
 
 [![Latest Release](https://img.shields.io/github/v/release/bschelst/protondb-decky?label=version)](https://github.com/bschelst/protondb-decky/releases)

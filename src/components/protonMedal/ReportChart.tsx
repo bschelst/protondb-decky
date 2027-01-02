@@ -1,15 +1,17 @@
 import React, { FC } from 'react'
 import { MonthlyReportCount } from '../../../types/gateway'
+import useTranslations from '../../hooks/useTranslations'
 
 interface ReportChartProps {
   months: MonthlyReportCount[]
 }
 
 const ReportChart: FC<ReportChartProps> = ({ months }) => {
+  const t = useTranslations()
   if (!Array.isArray(months) || months.length === 0) {
     return (
       <div style={{ color: '#888', textAlign: 'center', padding: '40px 0' }}>
-        No report data available
+        {t('noReportData')}
       </div>
     )
   }
@@ -27,7 +29,7 @@ const ReportChart: FC<ReportChartProps> = ({ months }) => {
   if (filtered.length === 0) {
     return (
       <div style={{ color: '#888', textAlign: 'center', padding: '40px 0' }}>
-        No report data available
+        {t('noReportData')}
       </div>
     )
   }
@@ -57,20 +59,7 @@ const ReportChart: FC<ReportChartProps> = ({ months }) => {
   const makeArea = (key: 'positive' | 'negative') =>
     `${makeLine(key)} L${x(filtered.length - 1).toFixed(1)},${10 + chartH} L${pad},${10 + chartH} Z`
 
-  const SHORT_MONTHS = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec'
-  ]
+  const SHORT_MONTHS = t('chartShortMonths').split(',')
   function formatMonthLabel(m: string): string {
     const parts = m?.split('-') ?? []
     const y = parts[0] ?? '??'
@@ -143,11 +132,11 @@ const ReportChart: FC<ReportChartProps> = ({ months }) => {
         ))}
         <circle cx={w - 80} cy={12} r={4} fill="#4caf50" />
         <text x={w - 72} y={16} fill="#ccc" fontSize={11}>
-          Good
+          {t('chartGood')}
         </text>
         <circle cx={w - 35} cy={12} r={4} fill="#f44336" />
         <text x={w - 27} y={16} fill="#ccc" fontSize={11}>
-          Bad
+          {t('chartBad')}
         </text>
       </svg>
     </div>
