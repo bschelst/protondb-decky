@@ -1,4 +1,5 @@
 import React, { Children, cloneElement, Component, isValidElement, ReactNode } from 'react'
+import { translate } from '../../hooks/useTranslations'
 
 interface Props {
   children: ReactNode
@@ -28,7 +29,7 @@ export default class AnalysisErrorBoundary extends Component<Props, State> {
             fontSize: '14px'
           }}
         >
-          Analysis data could not be displayed.
+          {translate('analysisErrorDisplay')}
         </div>
       )
     }

@@ -3,6 +3,11 @@ import { Router } from '@decky/ui'
 import { BehaviorSubject } from 'rxjs'
 import { Settings, SettingsContext } from '../hooks/useSettings'
 import { GATEWAY_BASE_URL, GATEWAY_API_KEY } from '../constants'
+import {
+  getTranslations,
+  translate,
+  TranslationKey
+} from '../hooks/useTranslations'
 
 const FETCH_TIMEOUT_MS = 2000
 
@@ -133,7 +138,19 @@ function serializeForScript(value: unknown): string {
 }
 
 function buildOverlayPreambleCode(payload: StoreOverlayPayload): string {
+  const translations = getTranslations()
   return `
+    var T = ${JSON.stringify(translations)};
+    function fmt(tpl, vars) {
+      var s = String(tpl || '');
+      if (!vars) return s;
+      for (var k in vars) {
+        if (Object.prototype.hasOwnProperty.call(vars, k)) {
+          s = s.replace('{' + k + '}', String(vars[k]));
+        }
+      }
+      return s;
+    }
     const analysisData = ${payload.analysisData};
     const historyData = ${payload.historyData};
     const recentReportsData = ${payload.recentReportsData};
@@ -161,31 +178,33 @@ function buildOverlayPreambleCode(payload: StoreOverlayPayload): string {
 function buildOverlayAnalysisHelpersCode(appId: string): string {
   return `
     function buildAnalysisTable(a) {
-      if (!a) return '<p style="color:#aaa;">No analysis data available.</p>';
+      if (!a) return '<p style="color:#aaa;">' + esc(T.noAnalysisData) + '</p>';
       var trend = a.trend || {};
       var confidence = a.confidence || {};
       var freshness = a.freshness || {};
       var stats = a.stats || {};
       var ws = a.working_status || null;
       var trendIcons = { improving: '🟢', declining: '🔴', stable: '⚪', unknown: '❓' };
+      var trendLabels = { improving: T.trendImproving, declining: T.trendDeclining, stable: T.trendStable };
       var wsIcons = { working: '✅', not_working: '❌', unknown: '❓' };
+      var wsLabels = { working: T.statusWorking, not_working: T.statusNotWorking, unknown: T.statusUnknown };
       function pct(v) { return v !== undefined && v !== null ? (v * 100).toFixed(1) + '%' : '—'; }
       var rows = [
-        ['Game name', gameName],
-        ['Game App ID', '${appId}'],
-        ['Working status', ws ? (wsIcons[ws.status] || '❓') + ' ' + ws.status.replace('_', ' ') + ' (' + ws.confidence + ' certainty)' : '❓ Unknown'],
-        ['— Recently broken', ws ? (ws.recently_broken ? 'Yes' : 'No') : '—'],
-        ['— Timeframe', ws && ws.timeframe_days != null ? 'Last ' + ws.timeframe_days + ' days' : '—'],
-        ['— Last positive report', ws && ws.last_positive_report_age != null ? ws.last_positive_report_age + ' days ago' : '—'],
-        ['Confidence', (confidence.level || '—') + ' (' + (confidence.score || 0) + '/100)'],
-        ['Confidence factors', (confidence.factors || []).join(', ') || '—'],
-        ['Trend', trend.direction === 'unknown' ? '❓ Not enough recent data' : (trendIcons[trend.direction] || '❓') + ' ' + trend.direction],
-        ['— Recent positive ratio', pct(trend.recent_positive_ratio)],
-        ['— Older positive ratio', pct(trend.older_positive_ratio)],
-        ['Freshness', (freshness.label || '—') + ' (' + (freshness.latest_report_age || 0) + ' days ago)'],
-        ['Stale', freshness.is_stale ? 'Yes' : 'No'],
-        ['Total reports', stats.total_reports || 0],
-        ['Recent reports', stats.recent_reports || 0]
+        [T.detailGameName, gameName],
+        [T.detailGameAppId, '${appId}'],
+        [T.detailWorkingStatus, ws ? (wsIcons[ws.status] || '❓') + ' ' + (wsLabels[ws.status] || ws.status.replace('_', ' ')) + ' (' + fmt(T.detailCertainty, { level: ws.confidence || T.statusUnknown }) + ')' : T.detailUnknown],
+        [T.detailRecentlyBroken, ws ? (ws.recently_broken ? T.yes : T.no) : '—'],
+        [T.detailTimeframe, ws && ws.timeframe_days != null ? fmt(T.detailLastDays, { days: ws.timeframe_days }) : '—'],
+        [T.detailLastPositiveReport, ws && ws.last_positive_report_age != null ? fmt(T.daysAgo, { days: ws.last_positive_report_age }) : '—'],
+        [T.detailConfidence, (confidence.level || '—') + ' (' + (confidence.score || 0) + '/100)'],
+        [T.detailConfidenceFactors, (confidence.factors || []).join(', ') || '—'],
+        [T.detailTrend, trend.direction === 'unknown' ? T.detailNotEnoughData : (trendIcons[trend.direction] || '❓') + ' ' + (trendLabels[trend.direction] || trend.direction)],
+        [T.detailRecentPositiveRatio, pct(trend.recent_positive_ratio)],
+        [T.detailOlderPositiveRatio, pct(trend.older_positive_ratio)],
+        [T.detailFreshness, (freshness.label || '—') + ' (' + fmt(T.daysAgo, { days: freshness.latest_report_age || 0 }) + ')'],
+        [T.detailStale, freshness.is_stale ? T.yes : T.no],
+        [T.detailTotalReports, stats.total_reports || 0],
+        [T.detailRecentReports, stats.recent_reports || 0]
       ];
       var html = '<table style="width:100%;border-collapse:collapse;font-size:13px;color:#e0e0e0;">';
       rows.forEach(function(row, i) {
@@ -193,21 +212,21 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
         var bg = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'transparent';
         var labelColor = sub ? '#888' : '#c0c0c0';
         var labelPad = sub ? '6px 10px 6px 20px' : '6px 10px';
-        html += '<tr style="background:' + bg + '"><td style="padding:' + labelPad + ';color:' + labelColor + ';width:55%;font-weight:bold;vertical-align:top;">' + row[0] + '</td><td style="padding:6px 10px;vertical-align:top;">' + esc(row[1]) + '</td></tr>';
+        html += '<tr style="background:' + bg + '"><td style="padding:' + labelPad + ';color:' + labelColor + ';width:55%;font-weight:bold;vertical-align:top;">' + esc(row[0]) + '</td><td style="padding:6px 10px;vertical-align:top;">' + esc(row[1]) + '</td></tr>';
       });
       html += '</table>';
       return html;
     }
 
     function buildChartSvg(months) {
-      if (!months || months.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">No report data available</p>';
+      if (!months || months.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">' + esc(T.noReportData) + '</p>';
       var now = new Date();
       var cutoff = new Date(now.getFullYear() - 5, now.getMonth(), 1);
       var filtered = months.filter(function(m) {
         var parts = m.month.split('-');
         return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, 1) >= cutoff;
       });
-      if (filtered.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">No recent data</p>';
+      if (filtered.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">' + esc(T.noRecentData) + '</p>';
       var maxVal = 1;
       filtered.forEach(function(m) { maxVal = Math.max(maxVal, m.positive, m.negative); });
       var w = 500, h = 180, pad = 40, chartW = w - pad - 30, chartH = h - 30;
@@ -227,7 +246,7 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
       svg += '<path d="' + line(filtered, 'positive') + '" fill="none" stroke="#4caf50" stroke-width="2"/>';
       svg += '<path d="' + area(filtered, 'negative') + '" fill="url(#gn)"/>';
       svg += '<path d="' + line(filtered, 'negative') + '" fill="none" stroke="#f44336" stroke-width="2"/>';
-      var shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      var shortMonths = T.chartShortMonths.split(',');
       function fmtMonth(m) { var p = m.split('-'); return shortMonths[parseInt(p[1]) - 1] + " '" + p[0].slice(2); }
       var step = Math.max(1, Math.floor(filtered.length / 6));
       for (var i = 0; i < filtered.length; i += step) {
@@ -236,8 +255,8 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
       for (var v = 0; v <= maxVal; v += Math.max(1, Math.ceil(maxVal / 4))) {
         svg += '<text x="' + (pad - 4) + '" y="' + (y(v) + 3).toFixed(1) + '" fill="#888" font-size="9" text-anchor="end">' + v + '</text>';
       }
-      svg += '<circle cx="' + (w - 80) + '" cy="12" r="4" fill="#4caf50"/><text x="' + (w - 72) + '" y="16" fill="#ccc" font-size="11">Good</text>';
-      svg += '<circle cx="' + (w - 35) + '" cy="12" r="4" fill="#f44336"/><text x="' + (w - 27) + '" y="16" fill="#ccc" font-size="11">Bad</text>';
+      svg += '<circle cx="' + (w - 80) + '" cy="12" r="4" fill="#4caf50"/><text x="' + (w - 72) + '" y="16" fill="#ccc" font-size="11">' + esc(T.chartGood) + '</text>';
+      svg += '<circle cx="' + (w - 35) + '" cy="12" r="4" fill="#f44336"/><text x="' + (w - 27) + '" y="16" fill="#ccc" font-size="11">' + esc(T.chartBad) + '</text>';
       svg += '</svg>';
       return svg;
     }
@@ -252,10 +271,10 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
       var dateStr = ts > 0 ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
       var isPositive = r.rating === 'Gold' || r.rating === 'Platinum' || r.rating === 'Silver';
       var color = isPositive ? '#4ade80' : '#f87171';
-      var label = isPositive ? '👍 Works' : '👎 Issues';
-      var meta = [r.os ? 'OS: ' + esc(r.os) : null, r.proton_version ? 'Proton: ' + esc(r.proton_version) : null, r.is_steam_deck ? 'Steam Deck' : null].filter(Boolean).join(' · ') || '—';
+      var label = isPositive ? T.reportWorks : T.reportIssues;
+      var meta = [r.os ? T.reportOsPrefix + esc(r.os) : null, r.proton_version ? 'Proton: ' + esc(r.proton_version) : null, r.is_steam_deck ? 'Steam Deck' : null].filter(Boolean).join(' · ') || '—';
       var rawNotes = r.notes ? (r.notes.length > 200 ? r.notes.substring(0, 200) + '…' : r.notes) : '';
-      var notes = rawNotes ? esc(rawNotes) : 'No remarks shared';
+      var notes = rawNotes ? esc(rawNotes) : esc(T.reportNoRemarks);
       var notesColor = rawNotes ? '#ccc' : '#666';
       var h = '<div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:10px 12px;margin-bottom:8px;border-left:3px solid ' + color + ';">';
       h += '<div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-weight:bold;color:' + color + ';font-size:13px;">' + label + '</span><span style="color:#888;font-size:11px;">' + dateStr + '</span></div>';
@@ -273,7 +292,7 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
       for (var i = 0; i < count; i++) { html += buildSingleReportHtml(reports[i]); }
       var remaining = reports.length - count;
       if (remaining > 0) {
-        html += '<div id="pdb-reports-more" style="text-align:center;padding:10px 0;font-size:12px;color:#7ab3f0;cursor:pointer;background:rgba(122,179,240,0.08);border-radius:6px;margin-top:4px;">Show more (' + remaining + ' remaining)</div>';
+        html += '<div id="pdb-reports-more" style="text-align:center;padding:10px 0;font-size:12px;color:#7ab3f0;cursor:pointer;background:rgba(122,179,240,0.08);border-radius:6px;margin-top:4px;">' + esc(fmt(T.showMoreReports, { remaining: remaining })) + '</div>';
       }
       panel.innerHTML = html;
       var moreBtn = document.getElementById('pdb-reports-more');
@@ -286,22 +305,22 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
     }
 
     function buildReportsHtml(reports) {
-      if (!reports || reports.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">No recent reports available</p>';
+      if (!reports || reports.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">' + esc(T.noRecentReports) + '</p>';
       reportsVisible = reportsPageSize;
       var html = '';
       var count = Math.min(reportsVisible, reports.length);
       for (var i = 0; i < count; i++) { html += buildSingleReportHtml(reports[i]); }
       var remaining = reports.length - count;
       if (remaining > 0) {
-        html += '<div id="pdb-reports-more" style="text-align:center;padding:10px 0;font-size:12px;color:#7ab3f0;cursor:pointer;background:rgba(122,179,240,0.08);border-radius:6px;margin-top:4px;">Show more (' + remaining + ' remaining)</div>';
+        html += '<div id="pdb-reports-more" style="text-align:center;padding:10px 0;font-size:12px;color:#7ab3f0;cursor:pointer;background:rgba(122,179,240,0.08);border-radius:6px;margin-top:4px;">' + esc(fmt(T.showMoreReports, { remaining: remaining })) + '</div>';
       }
       return html;
     }
 
     function buildVersionsHtml(versions, totalReports) {
-      if (!versions || versions.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">No version data available</p>';
-      var html = '<div style="font-size:11px;color:#888;margin-bottom:8px;text-align:center;">' + (totalReports || 0) + ' reports across all versions</div>';
-      html += '<div style="display:flex;justify-content:space-between;font-size:10px;color:#666;padding:0 12px 4px;margin-bottom:2px;border-bottom:1px solid rgba(255,255,255,0.06);"><span>Version</span><span>% positive ratings</span></div>';
+      if (!versions || versions.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">' + esc(T.noVersionData) + '</p>';
+      var html = '<div style="font-size:11px;color:#888;margin-bottom:8px;text-align:center;">' + esc(fmt(T.versionsTotalReports, { total: totalReports || 0 })) + '</div>';
+      html += '<div style="display:flex;justify-content:space-between;font-size:10px;color:#666;padding:0 12px 4px;margin-bottom:2px;border-bottom:1px solid rgba(255,255,255,0.06);"><span>' + esc(T.version) + '</span><span>' + esc(T.versionsPositiveRatings) + '</span></div>';
       versions.forEach(function(v) {
         var isCurrent = v.version === 'Proton Official' || v.version === 'Proton 10';
         var ratio = typeof v.positive_ratio === 'number' ? v.positive_ratio : 0;
@@ -312,18 +331,18 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
         var nameColor = isCurrent ? '#7ab3f0' : '#e0e0e0';
         var ts = typeof v.latest_timestamp === 'number' ? v.latest_timestamp : 0;
         var age = ts > 0 ? Math.round((Date.now() / 1000 - ts) / 86400) : -1;
-        var ageStr = age < 0 ? '—' : age === 0 ? 'today' : age + 'd ago';
+        var ageStr = age < 0 ? '—' : age === 0 ? T.today : fmt(T.daysAgoShort, { days: age });
         html += '<div style="background:' + bg + ';border-radius:6px;padding:8px 12px;margin-bottom:6px;border-left:3px solid ' + borderColor + ';">';
         html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">';
         html += '<span style="font-weight:bold;font-size:13px;color:' + nameColor + ';">' + esc(v.version);
-        if (isCurrent) html += '<span style="font-size:10px;color:#7ab3f0;margin-left:6px;font-weight:normal;">★ Steam Deck default</span>';
+        if (isCurrent) html += '<span style="font-size:10px;color:#7ab3f0;margin-left:6px;font-weight:normal;">' + esc(T.steamDeckDefault) + '</span>';
         html += '</span>';
         var vCount = typeof v.total_reports === 'number' ? v.total_reports : 0;
-        html += '<span style="color:#aaa;font-size:11px;">' + vCount + ' report' + (vCount !== 1 ? 's' : '') + '</span></div>';
+        html += '<span style="color:#aaa;font-size:11px;">' + vCount + ' ' + esc(vCount !== 1 ? T.reportPlural : T.reportSingular) + '</span></div>';
         html += '<div style="display:flex;align-items:center;gap:8px;">';
         html += '<div style="flex:1;height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;"><div style="width:' + Math.min(100, Math.max(0, pct)) + '%;height:100%;background:' + color + ';border-radius:3px;"></div></div>';
         html += '<span style="font-size:11px;color:' + color + ';min-width:32px;">' + pct + '%</span></div>';
-        html += '<div style="font-size:10px;color:#666;margin-top:2px;">Latest: ' + ageStr + '</div>';
+        html += '<div style="font-size:10px;color:#666;margin-top:2px;">' + esc(T.latestPrefix) + esc(ageStr) + '</div>';
         html += '</div>';
       });
       return html;
@@ -346,11 +365,11 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
     }
 
     function buildSettingsHtml(options, tips) {
-      if (!options || options.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">No launch options reported for this game</p>';
+      if (!options || options.length === 0) return '<p style="color:#888;text-align:center;padding:40px 0;">' + esc(T.settingsTabEmpty) + '</p>';
       var totalReports = tips ? (tips.total_reports || 0) : 0;
       var withSettings = tips ? (tips.reports_with_settings || 0) : 0;
-      var html = '<div style="font-size:11px;color:#888;margin-bottom:8px;text-align:center;">Launch options used in ' + withSettings + ' of ' + totalReports + ' reports (positive only)</div>';
-      html += '<div style="font-size:10px;color:#666;margin-bottom:8px;text-align:center;line-height:1.4;">Add these to Steam &gt; Game Properties &gt; Launch Options</div>';
+      var html = '<div style="font-size:11px;color:#888;margin-bottom:8px;text-align:center;">' + esc(fmt(T.settingsTabCount, { 'with': withSettings, total: totalReports })) + '</div>';
+      html += '<div style="font-size:10px;color:#666;margin-bottom:8px;text-align:center;line-height:1.4;">' + esc(T.storeSettingsTabHint) + '</div>';
       options.forEach(function(opt, idx) {
         if (!opt || !opt.option) return;
         var text = esc(opt.option) + '=' + esc(opt.value);
@@ -360,11 +379,11 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
         html += '<div style="background:rgba(255,255,255,0.04);border-radius:6px;padding:8px 12px;margin-bottom:6px;border-left:3px solid rgba(255,255,255,0.12);">';
         html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;">';
         html += '<span style="font-weight:bold;font-size:12px;color:#e0e0e0;font-family:monospace;flex:1;">' + text + '</span>';
-        html += '<span id="pdb-apply-' + idx + '" style="padding:4px 10px;font-size:11px;color:#7dd3fc;cursor:pointer;background:rgba(255,255,255,0.06);border-radius:4px;margin-left:8px;white-space:nowrap;">Apply</span>';
-        html += '<span id="pdb-copy-' + idx + '" style="padding:4px 10px;font-size:11px;color:#aaa;cursor:pointer;background:rgba(255,255,255,0.06);border-radius:4px;margin-left:4px;white-space:nowrap;">Copy</span>';
+        html += '<span id="pdb-apply-' + idx + '" style="padding:4px 10px;font-size:11px;color:#7dd3fc;cursor:pointer;background:rgba(255,255,255,0.06);border-radius:4px;margin-left:8px;white-space:nowrap;">' + esc(T.apply) + '</span>';
+        html += '<span id="pdb-copy-' + idx + '" style="padding:4px 10px;font-size:11px;color:#aaa;cursor:pointer;background:rgba(255,255,255,0.06);border-radius:4px;margin-left:4px;white-space:nowrap;">' + esc(T.settingsTabCopy) + '</span>';
         html += '</div>';
         html += '<div id="pdb-conflict-' + idx + '" style="display:none;margin-top:6px;padding:6px 8px;background:rgba(255,255,255,0.06);border-radius:4px;font-size:10px;"></div>';
-        html += '<div style="font-size:10px;color:#666;">' + count + ' report' + (count !== 1 ? 's' : '') + ' (' + pct + '%)</div>';
+        html += '<div style="font-size:10px;color:#666;">' + count + ' ' + esc(count !== 1 ? T.reportPlural : T.reportSingular) + ' (' + pct + '%)</div>';
         html += '</div>';
       });
       return html;
@@ -379,9 +398,9 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
         var copyText = String(opt.option) + '=' + String(opt.value || '');
         btn.onclick = function() {
           storeCopyToClipboard(copyText);
-          btn.textContent = 'Copied!';
+          btn.textContent = T.settingsTabCopied;
           btn.style.color = '#4ade80';
-          setTimeout(function() { btn.textContent = 'Copy'; btn.style.color = '#aaa'; }, 2000);
+          setTimeout(function() { btn.textContent = T.settingsTabCopy; btn.style.color = '#aaa'; }, 2000);
         };
       });
     }
@@ -395,9 +414,9 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
         var sa = getSteamApps();
         if (sa && sa.Apps && sa.Apps.SetAppLaunchOptions) {
           sa.Apps.SetAppLaunchOptions(gameAppId, optText);
-          btn.textContent = 'Applied!';
+          btn.textContent = T.applied;
           btn.style.color = '#4ade80';
-          setTimeout(function() { btn.textContent = 'Apply'; btn.style.color = '#7dd3fc'; }, 2000);
+          setTimeout(function() { btn.textContent = T.apply; btn.style.color = '#7dd3fc'; }, 2000);
         }
       } catch(e) {}
     }
@@ -448,7 +467,7 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
       container.style.display = 'block';
       var label = document.createElement('div');
       label.style.cssText = 'color:#facc15;margin-bottom:4px;';
-      label.textContent = 'Game already has launch options:';
+      label.textContent = T.launchOptionsConflict;
       var preview = document.createElement('div');
       preview.style.cssText = 'color:#aaa;font-family:monospace;margin-bottom:6px;word-break:break-all;';
       preview.textContent = current;
@@ -456,13 +475,13 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
       actions.style.cssText = 'display:flex;gap:6px;';
       var appendBtn = document.createElement('span');
       appendBtn.style.cssText = 'padding:3px 8px;font-size:10px;color:#4ade80;cursor:pointer;background:rgba(74,222,128,0.1);border-radius:3px;';
-      appendBtn.textContent = 'Add to existing';
+      appendBtn.textContent = T.launchOptionsAppend;
       var replaceBtn = document.createElement('span');
       replaceBtn.style.cssText = 'padding:3px 8px;font-size:10px;color:#f87171;cursor:pointer;background:rgba(248,113,113,0.1);border-radius:3px;';
-      replaceBtn.textContent = 'Replace all';
+      replaceBtn.textContent = T.launchOptionsReplace;
       var cancelBtn = document.createElement('span');
       cancelBtn.style.cssText = 'padding:3px 8px;font-size:10px;color:#aaa;cursor:pointer;background:rgba(255,255,255,0.06);border-radius:3px;';
-      cancelBtn.textContent = 'Cancel';
+      cancelBtn.textContent = T.cancel;
       actions.appendChild(appendBtn);
       actions.appendChild(replaceBtn);
       actions.appendChild(cancelBtn);
@@ -477,9 +496,9 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
           var merged = current.indexOf(optText) >= 0 ? current : current + ' ' + optText;
           sa.Apps.SetAppLaunchOptions(gameAppId, merged);
           container.style.display = 'none';
-          applyBtn.textContent = 'Applied!';
+          applyBtn.textContent = T.applied;
           applyBtn.style.color = '#4ade80';
-          setTimeout(function() { applyBtn.textContent = 'Apply'; applyBtn.style.color = '#7dd3fc'; }, 2000);
+          setTimeout(function() { applyBtn.textContent = T.apply; applyBtn.style.color = '#7dd3fc'; }, 2000);
         } catch(e) {}
       };
       replaceBtn.onclick = function() {
@@ -488,9 +507,9 @@ function buildOverlayAnalysisHelpersCode(appId: string): string {
           if (!sa || !sa.Apps || !sa.Apps.SetAppLaunchOptions) return;
           sa.Apps.SetAppLaunchOptions(gameAppId, optText);
           container.style.display = 'none';
-          applyBtn.textContent = 'Applied!';
+          applyBtn.textContent = T.applied;
           applyBtn.style.color = '#4ade80';
-          setTimeout(function() { applyBtn.textContent = 'Apply'; applyBtn.style.color = '#7dd3fc'; }, 2000);
+          setTimeout(function() { applyBtn.textContent = T.apply; applyBtn.style.color = '#7dd3fc'; }, 2000);
         } catch(e) {}
       };
       cancelBtn.onclick = function() {
@@ -591,7 +610,7 @@ function buildOverlayUiCode(
       infoBtn.id = 'protondb-store-info-btn';
       infoBtn.style.cssText = ${JSON.stringify(style.infoBtnCss)};
       infoBtn.innerHTML = '<svg viewBox="0 0 512 512" width="${style.infoIconPx}" height="${style.infoIconPx}" fill="currentColor"><path d="M32 32v432a16 16 0 0 0 16 16h432" stroke="currentColor" stroke-width="32" fill="none" stroke-linecap="round"/><rect x="96" y="224" width="80" height="192" rx="8"/><rect x="224" y="128" width="80" height="288" rx="8"/><rect x="352" y="64" width="80" height="352" rx="8"/></svg>';
-      infoBtn.title = 'Show analysis';
+      infoBtn.title = T.showAnalysis;
       infoBtn.onclick = function(e) {
         e.stopPropagation();
         var overlay = document.getElementById('protondb-store-analysis-overlay');
@@ -602,8 +621,8 @@ function buildOverlayUiCode(
         var tabBtnStyle = 'flex:1;padding:8px 0;text-align:center;font-size:13px;font-weight:bold;cursor:pointer;border:none;border-radius:0;background:transparent;';
         var activeTabStyle = tabBtnStyle + 'color:#fff;border-bottom:2px solid #7ab3f0;background:rgba(255,255,255,0.1);';
         var inactiveTabStyle = tabBtnStyle + 'color:#888;border-bottom:2px solid transparent;';
-        var header = '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px;"><h3 style="margin:0;color:#fff;font-size:16px;font-weight:bold;">ProtonDB Analysis</h3><a href="https://protondb.schelstraete.org" target="_blank" style="color:#7ab3f0;font-size:11px;text-decoration:none;">protondb.schelstraete.org</a></div>';
-        var tabs = '<div style="display:flex;margin-bottom:8px;"><button id="pdb-tab-details" style="' + activeTabStyle + '">Details</button><button id="pdb-tab-reports" style="' + inactiveTabStyle + '">Reports</button><button id="pdb-tab-versions" style="' + inactiveTabStyle + '">Versions</button><button id="pdb-tab-settings" style="' + inactiveTabStyle + '">Settings</button></div>';
+        var header = '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px;"><h3 style="margin:0;color:#fff;font-size:16px;font-weight:bold;">' + esc(T.analysisTitle) + '</h3><a href="https://protondb.schelstraete.org" target="_blank" style="color:#7ab3f0;font-size:11px;text-decoration:none;">protondb.schelstraete.org</a></div>';
+        var tabs = '<div style="display:flex;margin-bottom:8px;"><button id="pdb-tab-details" style="' + activeTabStyle + '">' + esc(T.tabDetails) + '</button><button id="pdb-tab-reports" style="' + inactiveTabStyle + '">' + esc(T.tabReports) + '</button><button id="pdb-tab-versions" style="' + inactiveTabStyle + '">' + esc(T.tabVersions) + '</button><button id="pdb-tab-settings" style="' + inactiveTabStyle + '">' + esc(T.tabSettings) + '</button></div>';
         var detailsContent = '<div id="pdb-panel-details">' + buildAnalysisTable(analysisData) + '</div>';
         var reportsContent = '<div id="pdb-panel-reports" style="display:none;"></div>';
         var versionsContent = '<div id="pdb-panel-versions" style="display:none;"></div>';
@@ -612,7 +631,7 @@ function buildOverlayUiCode(
         var closeBtnDiv = document.createElement('div');
         closeBtnDiv.style.cssText = 'margin-top:14px;display:flex;justify-content:flex-end;';
         var closeBtnEl = document.createElement('button');
-        closeBtnEl.textContent = 'Close';
+        closeBtnEl.textContent = T.close;
         closeBtnEl.style.cssText = 'background:rgb(100,120,150);color:#fff;border:none;border-radius:6px;padding:10px 28px;cursor:pointer;font-size:16px;min-height:44px;';
         closeBtnEl.addEventListener('click', function(evt) { evt.stopPropagation(); evt.preventDefault(); ov.remove(); }, true);
         closeBtnDiv.appendChild(closeBtnEl);
@@ -633,12 +652,12 @@ function buildOverlayUiCode(
           if (!panel) return;
           var html = '';
           if (historyMonths) {
-            html += '<div style="font-size:12px;color:#888;margin-bottom:8px;text-align:center;">' + esc(gameName) + ' — Last 5 years</div>';
+            html += '<div style="font-size:12px;color:#888;margin-bottom:8px;text-align:center;">' + esc(fmt(T.chartLast5Years, { gameName: gameName })) + '</div>';
             html += buildChartSvg(historyMonths);
             html += '<div style="border-top:1px solid rgba(255,255,255,0.08);margin:12px 0 8px;"></div>';
           }
           if (recentReports === null) {
-            html += '<p style="color:#888;text-align:center;padding:20px 0;">No recent reports available</p>';
+            html += '<p style="color:#888;text-align:center;padding:20px 0;">' + esc(T.noRecentReports) + '</p>';
           } else {
             html += buildReportsHtml(recentReports);
           }
@@ -655,7 +674,7 @@ function buildOverlayUiCode(
           var panel = document.getElementById('pdb-panel-versions');
           if (!panel) return;
           if (protonVersions === null) {
-            panel.textContent = 'No version data available';
+            panel.textContent = T.noVersionData;
             panel.style.cssText += 'color:#888;text-align:center;padding:40px 0;';
             return;
           }
@@ -665,7 +684,7 @@ function buildOverlayUiCode(
           var panel = document.getElementById('pdb-panel-settings');
           if (!panel) return;
           if (settingsOptions === null) {
-            panel.textContent = 'No launch options reported for this game';
+            panel.textContent = T.settingsTabEmpty;
             panel.style.cssText += 'color:#888;text-align:center;padding:40px 0;';
             return;
           }
@@ -755,7 +774,7 @@ async function injectBadgeIntoStore(appId: string) {
   // Fetch ProtonDB tier and gateway data in parallel so the injected page script
   // never has to make authenticated cross-origin requests.
   let tier = 'pending'
-  let tierLabel = 'NO REPORT'
+  let tierLabel = translate('noReport')
   let trendBorderCss = ''
 
   const [
@@ -786,7 +805,10 @@ async function injectBadgeIntoStore(appId: string) {
 
   if (tierResult.status === 'fulfilled' && tierResult.value?.tier) {
     tier = tierResult.value.tier
-    tierLabel = tier.toUpperCase()
+    const tierKey = `tier${tier}` as TranslationKey
+    const translatedTier = translate(tierKey)
+    tierLabel =
+      translatedTier !== tierKey ? translatedTier : tier.toUpperCase()
   }
 
   if (analysisResult.status === 'fulfilled' && analysisResult.value?.trend) {

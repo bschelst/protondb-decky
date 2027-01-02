@@ -140,9 +140,10 @@ function isPositiveRating(rating: string): boolean {
 }
 
 const ReportCard: FC<{ report: RecentReport }> = ({ report }) => {
+  const t = useTranslations()
   const positive = isPositiveRating(report.rating)
   const color = positive ? '#4ade80' : '#f87171'
-  const label = positive ? '👍 Works' : '👎 Issues'
+  const label = positive ? t('reportWorks') : t('reportIssues')
 
   return (
     <div
@@ -183,7 +184,7 @@ const ReportCard: FC<{ report: RecentReport }> = ({ report }) => {
         }}
       >
         {[
-          report.os ? `OS: ${report.os}` : null,
+          report.os ? `${t('reportOsPrefix')}${report.os}` : null,
           report.proton_version ? `Proton: ${report.proton_version}` : null,
           report.is_steam_deck ? 'Steam Deck' : null
         ]
@@ -202,7 +203,7 @@ const ReportCard: FC<{ report: RecentReport }> = ({ report }) => {
           ? report.notes.length > 200
             ? report.notes.slice(0, 200) + '…'
             : report.notes
-          : 'No remarks shared'}
+          : t('reportNoRemarks')}
       </div>
     </div>
   )
@@ -245,6 +246,7 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
   opt,
   appId
 }) => {
+  const t = useTranslations()
   if (!opt?.option || typeof opt.value !== 'string') return null
   const count = typeof opt.count === 'number' ? opt.count : 0
   const total =
@@ -335,7 +337,7 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
           //@ts-ignore
           focusClassName=""
         >
-          {applyState === 'applied' ? '✓ Applied' : 'Apply'}
+          {applyState === 'applied' ? t('appliedCheck') : t('apply')}
         </Focusable>
         <Focusable
           style={{
@@ -363,7 +365,7 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
           //@ts-ignore
           focusClassName=""
         >
-          {copied ? '✓' : 'Copy'}
+          {copied ? '✓' : t('settingsTabCopy')}
         </Focusable>
       </div>
       {applyState === 'conflict' && (
@@ -377,7 +379,7 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
           }}
         >
           <div style={{ color: '#facc15', marginBottom: '4px' }}>
-            Game already has launch options:
+            {t('launchOptionsConflict')}
           </div>
           <div
             style={{
@@ -406,7 +408,7 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
               //@ts-ignore
               focusClassName=""
             >
-              Add to existing
+              {t('launchOptionsAppend')}
             </Focusable>
             <Focusable
               style={{
@@ -424,7 +426,7 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
               //@ts-ignore
               focusClassName=""
             >
-              Replace all
+              {t('launchOptionsReplace')}
             </Focusable>
             <Focusable
               style={{
@@ -442,13 +444,13 @@ const SettingRow: FC<{ opt: LaunchOptionStat; appId: string }> = ({
               //@ts-ignore
               focusClassName=""
             >
-              Cancel
+              {t('cancel')}
             </Focusable>
           </div>
         </div>
       )}
       <div style={{ fontSize: '10px', color: '#666' }}>
-        {count} report{count !== 1 ? 's' : ''} ({pct}%)
+        {count} {count !== 1 ? t('reportPlural') : t('reportSingular')} ({pct}%)
       </div>
     </div>
   )
@@ -460,6 +462,7 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
   stat,
   appId
 }) => {
+  const t = useTranslations()
   if (!stat?.version) return null
   const current = isCurrent(stat.version)
   const canApply =
@@ -561,7 +564,7 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
                 fontWeight: 'normal'
               }}
             >
-              ★ Steam Deck default
+              ★ {t('steamDeckDefault').replace(/^★\s*/, '')}
             </span>
           )}
         </span>
@@ -574,7 +577,7 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
                 marginLeft: '6px'
               }}
             >
-              Older version — may break game
+              {t('olderVersionWarning')}
             </span>
             <Focusable
               style={{
@@ -594,7 +597,7 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
               //@ts-ignore
               focusClassName=""
             >
-              Downgrade anyway
+              {t('downgradeAnyway')}
             </Focusable>
             <Focusable
               style={{
@@ -614,7 +617,7 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
               //@ts-ignore
               focusClassName=""
             >
-              Cancel
+              {t('cancel')}
             </Focusable>
           </>
         ) : canApply ? (
@@ -642,14 +645,15 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
             focusClassName=""
           >
             {applyState === 'applied'
-              ? '✓ Set'
+              ? t('versionSet')
               : applyState === 'not_found'
-                ? 'Not installed'
-                : 'Use'}
+                ? t('versionNotInstalled')
+                : t('versionUse')}
           </Focusable>
         ) : null}
         <span style={{ color: '#aaa', fontSize: '11px', marginLeft: '6px' }}>
-          {stat.total_reports} report{stat.total_reports !== 1 ? 's' : ''}
+          {stat.total_reports}{' '}
+          {stat.total_reports !== 1 ? t('reportPlural') : t('reportSingular')}
         </span>
       </div>
 
@@ -691,7 +695,12 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
           marginTop: '2px'
         }}
       >
-        Latest: {age < 0 ? '—' : age === 0 ? 'today' : `${age}d ago`}
+        {t('latestPrefix')}
+        {age < 0
+          ? '—'
+          : age === 0
+            ? t('today')
+            : t('daysAgoShort').replace('{days}', String(age))}
       </div>
       {applyState === 'not_found' && lastDebugInfo && (
         <div
@@ -702,7 +711,8 @@ const VersionRow: FC<{ stat: GwVersionStat; appId: string }> = ({
             wordBreak: 'break-all'
           }}
         >
-          Debug: {lastDebugInfo}
+          {t('debugPrefix')}
+          {lastDebugInfo}
         </div>
       )}
     </div>
@@ -845,79 +855,96 @@ export default function AnalysisModal({
     ? (WORKING_STATUS_ICONS[working_status.status] ?? '❓')
     : '❓'
 
+  const statusTextMap: Record<string, string> = {
+    working: t('statusWorking'),
+    not_working: t('statusNotWorking'),
+    unknown: t('statusUnknown')
+  }
+  const trendTextMap: Record<string, string> = {
+    improving: t('trendImproving'),
+    declining: t('trendDeclining'),
+    stable: t('trendStable')
+  }
+
   const rows: Array<{ label: string; value: ReactNode; sub?: boolean }> = [
-    { label: 'Game name', value: gameName },
-    { label: 'Game App ID', value: appId },
+    { label: t('detailGameName'), value: gameName },
+    { label: t('detailGameAppId'), value: appId },
     {
-      label: 'Working status',
+      label: t('detailWorkingStatus'),
       value: working_status?.status
-        ? `${workingIcon} ${working_status.status.replace('_', ' ')} (${working_status.confidence ?? 'unknown'} certainty)`
-        : '❓ Unknown'
+        ? `${workingIcon} ${statusTextMap[working_status.status] ?? working_status.status.replace('_', ' ')} (${t('detailCertainty').replace('{level}', working_status.confidence ?? t('statusUnknown'))})`
+        : t('detailUnknown')
     },
     {
-      label: '— Recently broken',
+      label: t('detailRecentlyBroken'),
       value: working_status
         ? working_status.recently_broken
-          ? 'Yes'
-          : 'No'
+          ? t('yes')
+          : t('no')
         : '—',
       sub: true
     },
     {
-      label: '— Timeframe',
+      label: t('detailTimeframe'),
       value:
         working_status?.timeframe_days != null
-          ? `Last ${working_status.timeframe_days} days`
+          ? t('detailLastDays').replace(
+              '{days}',
+              String(working_status.timeframe_days)
+            )
           : '—',
       sub: true
     },
     {
-      label: '— Last positive report',
+      label: t('detailLastPositiveReport'),
       value:
         working_status?.last_positive_report_age != null
-          ? `${working_status.last_positive_report_age} days ago`
+          ? t('daysAgo').replace(
+              '{days}',
+              String(working_status.last_positive_report_age)
+            )
           : '—',
       sub: true
     },
     {
-      label: 'Confidence',
+      label: t('detailConfidence'),
       value: `${confidence.level} (${confidence.score}/100)`
     },
     {
-      label: 'Confidence factors',
+      label: t('detailConfidenceFactors'),
       value: confidence.factors.length > 0 ? confidence.factors.join(', ') : '—'
     },
     {
-      label: 'Trend',
+      label: t('detailTrend'),
       value:
         trend.direction === 'unknown'
-          ? '❓ Not enough recent data'
-          : `${trendIcon} ${trend.direction.charAt(0).toUpperCase() + trend.direction.slice(1)}`
+          ? t('detailNotEnoughData')
+          : `${trendIcon} ${trendTextMap[trend.direction] ?? trend.direction.charAt(0).toUpperCase() + trend.direction.slice(1)}`
     },
     {
-      label: '— Recent positive ratio',
+      label: t('detailRecentPositiveRatio'),
       value: formatPercent(trend.recent_positive_ratio),
       sub: true
     },
     {
-      label: '— Older positive ratio',
+      label: t('detailOlderPositiveRatio'),
       value: formatPercent(trend.older_positive_ratio),
       sub: true
     },
     {
-      label: 'Freshness',
-      value: `${freshness.label} (${freshness.latest_report_age} days ago)`
+      label: t('detailFreshness'),
+      value: `${freshness.label} (${t('daysAgo').replace('{days}', String(freshness.latest_report_age))})`
     },
     {
-      label: 'Stale',
-      value: freshness.is_stale ? 'Yes' : 'No'
+      label: t('detailStale'),
+      value: freshness.is_stale ? t('yes') : t('no')
     },
     {
-      label: 'Total reports',
+      label: t('detailTotalReports'),
       value: stats.total_reports
     },
     {
-      label: 'Recent reports',
+      label: t('detailRecentReports'),
       value: stats.recent_reports
     }
   ]
@@ -925,7 +952,7 @@ export default function AnalysisModal({
   return (
     <ConfirmModal
       strTitle=" "
-      strOKButtonText="Close"
+      strOKButtonText={t('close')}
       bAlertDialog
       onOK={closeModal}
       onCancel={closeModal}
@@ -955,7 +982,7 @@ export default function AnalysisModal({
         }}
       >
         <span style={{ fontSize: '16px', fontWeight: 'bold', color: '#fff' }}>
-          ProtonDB Analysis
+          {t('analysisTitle')}
         </span>
         <a
           href="https://protondb.schelstraete.org/status"
@@ -986,28 +1013,28 @@ export default function AnalysisModal({
           onClick={() => setActiveTab('details')}
           onActivate={() => setActiveTab('details')}
         >
-          Details
+          {t('tabDetails')}
         </Focusable>
         <Focusable
           style={tabStyle(activeTab === 'reports')}
           onClick={() => setActiveTab('reports')}
           onActivate={() => setActiveTab('reports')}
         >
-          Reports
+          {t('tabReports')}
         </Focusable>
         <Focusable
           style={tabStyle(activeTab === 'versions')}
           onClick={() => setActiveTab('versions')}
           onActivate={() => setActiveTab('versions')}
         >
-          Versions
+          {t('tabVersions')}
         </Focusable>
         <Focusable
           style={tabStyle(activeTab === 'settings')}
           onClick={() => setActiveTab('settings')}
           onActivate={() => setActiveTab('settings')}
         >
-          Settings
+          {t('tabSettings')}
         </Focusable>
       </Focusable>
 
@@ -1052,7 +1079,7 @@ export default function AnalysisModal({
               textAlign: 'center'
             }}
           >
-            {gameName} — Last 5 years
+            {t('chartLast5Years').replace('{gameName}', gameName)}
           </div>
           {historyLoading ? (
             <div
@@ -1062,7 +1089,7 @@ export default function AnalysisModal({
                 padding: '20px 0'
               }}
             >
-              Loading chart...
+              {t('loadingChart')}
             </div>
           ) : history ? (
             <div style={{ outline: 'none' }} tabIndex={-1}>
@@ -1086,7 +1113,7 @@ export default function AnalysisModal({
                 padding: '40px 0'
               }}
             >
-              Loading...
+              {t('loadingText')}
             </div>
           ) : recentReports?.reports?.length ? (
             <ScrollPanelGroup>
@@ -1140,8 +1167,10 @@ export default function AnalysisModal({
                         )
                       }
                     >
-                      Show more ({recentReports.reports.length - visibleReports}{' '}
-                      remaining)
+                      {t('showMoreReports').replace(
+                        '{remaining}',
+                        String(recentReports.reports.length - visibleReports)
+                      )}
                     </Focusable>
                   )}
                 </Focusable>
@@ -1155,7 +1184,7 @@ export default function AnalysisModal({
                 padding: '40px 0'
               }}
             >
-              No recent reports available
+              {t('noRecentReports')}
             </div>
           )}
         </div>
@@ -1171,7 +1200,7 @@ export default function AnalysisModal({
                 padding: '40px 0'
               }}
             >
-              Loading...
+              {t('loadingText')}
             </div>
           ) : versionsData?.versions?.length ? (
             <ScrollPanelGroup>
@@ -1189,7 +1218,10 @@ export default function AnalysisModal({
                       textAlign: 'center'
                     }}
                   >
-                    {versionsData.total_reports} reports across all versions
+                    {t('versionsTotalReports').replace(
+                      '{total}',
+                      String(versionsData.total_reports)
+                    )}
                   </div>
                   <div
                     style={{
@@ -1202,8 +1234,8 @@ export default function AnalysisModal({
                       borderBottom: '1px solid rgba(255,255,255,0.06)'
                     }}
                   >
-                    <span>Version</span>
-                    <span>% positive ratings</span>
+                    <span>{t('version')}</span>
+                    <span>{t('versionsPositiveRatings')}</span>
                   </div>
                   {versionsData.versions.map((stat) => (
                     <Focusable
@@ -1228,8 +1260,10 @@ export default function AnalysisModal({
                         marginTop: '4px'
                       }}
                     >
-                      No reports found for Proton {CURRENT_PROTON_MAJOR} (Steam
-                      Deck default)
+                      {t('noReportsForDefaultProton').replace(
+                        '{major}',
+                        CURRENT_PROTON_MAJOR
+                      )}
                     </div>
                   )}
                 </Focusable>
@@ -1243,7 +1277,7 @@ export default function AnalysisModal({
                 padding: '40px 0'
               }}
             >
-              No report data available
+              {t('noReportData')}
             </div>
           )}
         </div>
@@ -1259,7 +1293,7 @@ export default function AnalysisModal({
                 padding: '40px 0'
               }}
             >
-              Loading...
+              {t('loadingText')}
             </div>
           ) : settingsData?.launch_options?.length ? (
             <ScrollPanelGroup>
